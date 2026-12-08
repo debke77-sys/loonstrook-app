@@ -200,6 +200,7 @@ details summary{cursor:pointer;font-weight:600}
         <label class="f">Tot en met maand<input type="month" id="ics-tot"></label>
         <label class="f">Agendabestand (.ics)<input type="file" id="ics-file" accept=".ics,text/calendar"></label>
       </div>
+      <label class="row small"><input type="checkbox" id="ics-alles"> Ook andere werkafspraken meetellen (overleg, gesprekken, vergaderingen). Afspraken die tijdens een dienst vallen, tel ik niet dubbel. "School" en hele-dag-afspraken laat ik weg.</label>
       <p class="small muted" id="ics-status"></p>
       <p class="small muted"><b>Stap 2.</b> Kijk de lijst na. Klopt een tijd niet, of was het geen dienst? Pas de regel aan of haal hem weg. Pauze toevoegen kan met bijvoorbeeld "pauze 30". Eén dienst per regel, bijvoorbeeld:<br><span class="num">2026-10-03 16:00-09:00 slaap 23:00-07:00 pauze 30</span><br>Diensten die er al in staan, sla ik over.</p>
       <textarea id="imp-tekst" placeholder="2026-10-03 16:00-09:00 slaap 23:00-07:00&#10;2026-10-05 07:00-15:00 pauze 30"></textarea>
@@ -666,14 +667,14 @@ function leesImport(txt){
 // .ics inlezen met ical.js (herhalende afspraken + uitzonderingen)
 let icalKlaar=null;
 function laadIcal(){ if(icalKlaar) return icalKlaar; icalKlaar=new Promise((ok,nok)=>{ const sc=document.createElement("script"); sc.src="https://cdnjs.cloudflare.com/ajax/libs/ical.js/1.5.0/ical.min.js"; sc.onload=()=>ok(window.ICAL); sc.onerror=()=>{ icalKlaar=null; nok(new Error("agendalezer laden mislukt")); }; document.head.appendChild(sc); }); return icalKlaar; }
-function icsNaarRegels(ICAL, tekst, van, tot){
+function icsNaarRegels(ICAL, tekst, van, tot, alles){
   const comp=new ICAL.Component(ICAL.parse(tekst));
   comp.getAllSubcomponents("vtimezone").forEach(tz=>{ try{ ICAL.TimezoneService.register(tz); }catch(e){} });
   const perUid={};
   comp.getAllSubcomponents("vevent").forEach(v=>{ const uid=v.getFirstPropertyValue("uid")||uid(); (perUid[uid]=perUid[uid]||{master:null,ex:[]}); if(v.hasProperty("recurrence-id")) perUid[uid].ex.push(v); else perUid[uid].master=v; });
   const res=[], vanD=new Date(+van.slice(0,4),+van.slice(5)-1,1), totD=new Date(+tot.slice(0,4),+tot.slice(5),1);
-  const voegToe=(ev,s,e)=>{ const t=(ev.summary||"").trim(); if(!/dienst/i.test(t)) return; if((ev.component.getFirstPropertyValue("status")||"").toUpperCase()==="CANCELLED") return;
-    if(s<vanD||s>=totD) return; res.push({s,e,t}); };
+  const voegToe=(ev,s,e)=>{ const t=(ev.summary||"").trim(), dienst=/dienst/i.test(t); if(!dienst && (!alles || /school|vakantie|vrij\b|verjaardag/i.test(t))) return; if((ev.component.getFirstPropertyValue("status")||"").toUpperCase()==="CANCELLED") return;
+    if(s<vanD||s>=totD||e<=s) return; res.push({s,e,t,dienst}); };
   Object.values(perUid).forEach(g=>{
     if(!g.master){ g.ex.forEach(x=>{ const ev=new ICAL.Event(x); if(ev.startDate&&!ev.startDate.isDate) voegToe(ev,ev.startDate.toJSDate(),ev.endDate.toJSDate()); }); return; }
     const ev=new ICAL.Event(g.master); g.ex.forEach(x=>{ try{ ev.relateException(x); }catch(e){} });
@@ -683,14 +684,18 @@ function icsNaarRegels(ICAL, tekst, van, tot){
     while((n=it.next()) && veilig++<2000){ const js=n.toJSDate(); if(js>=totD) break; const d=ev.getOccurrenceDetails(n); voegToe(d.item,d.startDate.toJSDate(),d.endDate.toJSDate()); }
   });
   res.sort((a,b)=>a.s-b.s);
-  return res.map(r=>{ const uren=(r.e-r.s)/3600000, slaap=(/slaap|\bAS\b|AS-dienst/i.test(r.t)&&uren>=12)||(uren>=14&&r.e.getDate()!==r.s.getDate());
+  // andere afspraken: niet meetellen als ze in een dienst vallen, en overlappende afspraken samenvoegen
+  const diensten=res.filter(r=>r.dienst), overig=[];
+  res.filter(r=>!r.dienst).forEach(r=>{ if(diensten.some(d=>r.s<d.e&&r.e>d.s)) return; const l=overig[overig.length-1];
+    if(l&&r.s<=l.e){ if(r.e>l.e) l.e=r.e; l.t+=" + "+r.t; } else overig.push(Object.assign({},r)); });
+  return diensten.concat(overig).sort((a,b)=>a.s-b.s).map(r=>{ const uren=(r.e-r.s)/3600000, slaap=(/slaap|\bAS\b|AS-dienst/i.test(r.t)&&uren>=12)||(uren>=14&&r.e.getDate()!==r.s.getDate());
     return `${dagKey(r.s)} ${tijd(r.s)}-${tijd(r.e)}${slaap?" slaap 23:00-07:00":""}   # ${r.t.replace(/#/g,"")}`; });
 }
 (function(){ const nu=new Date(), vm=maandKey(new Date(nu.getFullYear(),nu.getMonth()-1,1)); $("#ics-van").value=vm; $("#ics-tot").value=maandKey(nu); })();
 $("#ics-file").addEventListener("change",async e=>{
   const f=e.target.files[0]; if(!f) return; const st=$("#ics-status"); st.textContent="Bezig met lezen…";
-  try{ const ICAL=await laadIcal(); const regels=icsNaarRegels(ICAL, await f.text(), $("#ics-van").value||maandKey(new Date()), $("#ics-tot").value||maandKey(new Date()));
-    $("#imp-tekst").value=regels.join("\n"); st.textContent=regels.length?`${regels.length} dienst(en) gevonden. Kijk de lijst na en druk op Diensten importeren.`:"Geen afspraken met 'dienst' in de naam gevonden in deze maanden.";
+  try{ const ICAL=await laadIcal(); const regels=icsNaarRegels(ICAL, await f.text(), $("#ics-van").value||maandKey(new Date()), $("#ics-tot").value||maandKey(new Date()), $("#ics-alles").checked);
+    $("#imp-tekst").value=regels.join("\n"); st.textContent=regels.length?`${regels.length} afspraak/afspraken gevonden. Kijk de lijst na en druk op Diensten importeren.`:"Geen afspraken met 'dienst' in de naam gevonden in deze maanden.";
   }catch(err){ st.textContent="Lezen lukte niet ("+err.message+")."; }
   e.target.value="";
 });
