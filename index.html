@@ -116,6 +116,7 @@ td.r,th.r{text-align:right}
 .check{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;padding:14px 0;border-top:1px solid var(--line)}
 .check:first-of-type{border-top:0}
 .check .body{min-width:0;display:grid;gap:4px}
+.check > .pill{align-self:start;justify-self:start}
 
 .banner{border-radius:10px;padding:12px 14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .banner.info{background:var(--info-soft);color:var(--ink)}
@@ -497,8 +498,14 @@ function controleer(st){
   // 4. gewerkte uren tegen contract
   const Am = A[st.maand], gewerkt = Am?Am.min/60:0, contractMaand = cu? cu*52/12 : null;
   if(Am && contractMaand){
-    const d=gewerkt-contractMaand;
-    checks.push({id:"uren",titel:"Gewerkte uren tegenover je contract",status:"info",kort:`In ${maandNaam(st.maand)} werkte je ${getal(gewerkt)} uur. Gemiddeld hoort bij je contract ${getal(contractMaand)} uur per maand (${d>=0?"+":""}${getal(d)} uur).`,gewerkt,contractMaand,verschil:d});
+    const nDiensten=state.diensten.filter(d=>maandKey(new Date(d.start))===st.maand).length;
+    const ulB=contractUurloon(sal,cu), slaapTijd=(inst.slaapVergoeding==="tijd"&&ulB&&Am.slaapMin)?(Am.slaapGeld-(Am.slaapVol? Am.slaapGeld*Am.slaapVol/Am.slaapMin:0))/ulB + Am.slaapVol/60:0;
+    const totaal=gewerkt+slaapTijd, d=totaal-contractMaand, bezig=st.maand>=maandKey(new Date());
+    const deel = `In de prikklok staan ${nDiensten} dienst${nDiensten===1?"":"en"} van ${maandNaam(st.maand)}: ${getal(gewerkt)} uur gewerkt${slaapTijd?` + ${getal(slaapTijd)} uur slaapdienst in tijd = ${getal(totaal)} uur`:""}. Bij je contract hoort gemiddeld ${getal(contractMaand)} uur per maand.`;
+    const kort = bezig ? deel+" Deze maand is nog niet voorbij, dus dit telt nog op."
+      : Math.abs(d)<=2 ? deel+" Dat past bij je contract."
+      : deel+` Verschil: ${d>=0?"+":""}${getal(d)} uur. Staan al je diensten van ${maandNaam(st.maand)} in de prikklok? Zo niet, dan zegt dit verschil nog niets.`;
+    checks.push({id:"uren",titel:"Gewerkte uren tegenover je contract",status:"info",kort,gewerkt:totaal,contractMaand,verschil:d,nDiensten,bezig});
   }
   // 4b. maandelijkse reserveringen (art. 4:10 en 4:6)
   if(st.vtRes!=null && st.salaris){ const v=r2(st.salaris*0.08), d=r2(st.vtRes-v); checks.push({id:"vtres",titel:"Reservering vakantietoeslag (8%)",status:Math.abs(d)<=0.05?"ok":d<0?"bad":"warn",kort:Math.abs(d)<=0.05?`Klopt: 8% van ${euro(st.salaris)} = ${euro(v)}.`:`Verwacht ${euro(v)} (8% van ${euro(st.salaris)}), op je loonstrook ${euro(st.vtRes)}.`,verwacht:v,strook:st.vtRes,sal:st.salaris,pct:8}); }
@@ -818,7 +825,7 @@ function verhaalAnder(x){
     t+=`<p>${esc(x.kort)}</p>`; return t; }
   if(x.id==="salaris") return `<h3>Je salaris</h3><p>In de CAO staat een tabel met salarissen. Jouw functie hoort bij een <b>schaal</b>, en elk jaar ga je meestal een <b>trede</b> omhoog. Het bedrag in de tabel is voor 36 uur per week. Werk je minder, dan krijg je een deel daarvan.</p>
     <div class="som">${esc(`CAO-salaris 36 uur   ${euro(state.inst.caoFulltime)}\n× ${getal(x.cu,1)} / 36\n= jouw salaris       ${euro(x.verwacht)}\nOp je loonstrook    ${euro(x.strook)}`)}</div><p>${esc(x.kort)}</p>`;
-  if(x.id==="uren") return `<h3>Je gewerkte uren</h3><p>Een maand heeft gemiddeld 52 ÷ 12 = 4,33 weken. Met jouw contract hoort daar gemiddeld <b>${getal(x.contractMaand)} uur</b> per maand bij. Je werkte <b>${getal(x.gewerkt)} uur</b>.</p><p>${x.verschil>0.5?"Je werkte meer dan je contract. Kijk of die uren worden uitbetaald of op je urensaldo (plusuren) komen. Dat hoort op je loonstrook of in je roosterprogramma te staan.":x.verschil<-0.5?"Je werkte minder dan je contract. Dat kan prima, bijvoorbeeld door vakantie of verlof. Let op dat je niet ongemerkt minuren opbouwt.":"Dat past precies bij je contract."}</p>`;
+  if(x.id==="uren") return `<h3>Je gewerkte uren</h3><p>Een maand heeft gemiddeld 52 ÷ 12 = 4,33 weken. Met jouw contract hoort daar gemiddeld <b>${getal(x.contractMaand)} uur</b> per maand bij. Op je loonstrook heet dat "verloonde uren". In de prikklok staan <b>${getal(x.gewerkt)} uur</b> uit ${x.nDiensten} dienst(en).</p><p>${x.bezig?"De maand is nog niet voorbij. Het getal groeit nog met elke dienst die je inprikt.":x.verschil>0.5?"Je werkte meer dan je contract. Kijk of die uren worden uitbetaald of op je urensaldo (plusuren) komen. Dat hoort op je loonstrook of in je roosterprogramma te staan.":x.verschil<-0.5?"Je werkte minder dan je contract. Dat kan prima, bijvoorbeeld door vakantie of verlof. Let op dat je niet ongemerkt minuren opbouwt.":"Dat past precies bij je contract."}</p>`;
   if(x.id==="vtres"||x.id==="ejures"){ const vt=x.id==="vtres";
     return `<h3>${vt?"Spaarpotje vakantiegeld":"Spaarpotje eindejaarsuitkering"}</h3><p>Elke maand zet je werkgever een stukje van je salaris opzij. ${vt?"In mei krijg je dat potje uitbetaald als vakantiegeld.":"In december krijg je dat potje uitbetaald: de eindejaarsuitkering, ook wel 13e maand."} De CAO zegt: ${vt?"<b>8%</b>":"<b>8,33%</b>"} van je salaris (zonder ORT).</p>
     <div class="som">${esc(`${euro(x.sal)} × ${vt?"8%":"8,33%"} = ${euro(x.verwacht)}\nOp je loonstrook:  ${euro(x.strook)}`)}</div>
