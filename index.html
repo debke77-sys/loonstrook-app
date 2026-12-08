@@ -191,6 +191,13 @@ details summary{cursor:pointer;font-weight:600}
         <button class="btn" id="h-annuleer" hidden>Wijzigen annuleren</button>
       </div>
     </details>
+
+    <details class="panel" id="import">
+      <summary>Diensten importeren uit je agenda</summary>
+      <p class="small muted">Plak hier de lijst met diensten die Claude uit je agenda haalt. Eén dienst per regel, bijvoorbeeld:<br><span class="num">2026-10-03 16:00-09:00 slaap 23:00-07:00 pauze 30</span><br>Diensten die er al in staan, sla ik over.</p>
+      <textarea id="imp-tekst" placeholder="2026-10-03 16:00-09:00 slaap 23:00-07:00&#10;2026-10-05 07:00-15:00 pauze 30"></textarea>
+      <div class="row"><button class="btn primary" id="imp-knop">Diensten importeren</button><span class="small muted" id="imp-status"></span></div>
+    </details>
   </section>
 
   <!-- LOONSTROKEN -->
@@ -634,6 +641,29 @@ $("#dienst-lijst").addEventListener("click",e=>{
 });
 function resetHandmatig(){ bewerkId=null; $("#handmatig-titel").textContent="Dienst handmatig toevoegen (vergeten te prikken?)"; $("#h-annuleer").hidden=true; ["#h-van","#h-tot","#h-notitie"].forEach(s=>$(s).value=""); $("#h-pauze").value=0; $("#h-slaap").checked=false; $("#h-slaap-velden").hidden=true; $("#h-oproep").value=0; $("#h-rust50").checked=false; }
 $("#h-annuleer").addEventListener("click",resetHandmatig);
+// Import: "JJJJ-MM-DD HH:MM-HH:MM [slaap HH:MM-HH:MM] [pauze N] [oproep N]"
+function leesImport(txt){
+  const uit=[], fout=[], T="(\\d{1,2})[:.](\\d{2})";
+  const re=new RegExp("(\\d{4})-(\\d{1,2})-(\\d{1,2})\\s+"+T+"\\s*[-–]\\s*"+T,"");
+  const reS=new RegExp("slaap(?:dienst)?\\s+"+T+"\\s*[-–]\\s*"+T,"i");
+  txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).forEach(l=>{
+    const m=l.match(re); if(!m){ fout.push(l); return; }
+    const s=new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5]), e=new Date(+m[1],+m[2]-1,+m[3],+m[6],+m[7]); if(e<=s) e.setDate(e.getDate()+1);
+    const pz=l.match(/pauze\s+(\d+)/i), op=l.match(/oproep\s+(\d+)/i), ms=l.match(reS);
+    const d={id:uid(),start:s.toISOString(),eind:e.toISOString(),pauzeMin:pz?+pz[1]:0,notitie:"import",slaap:null};
+    if(ms){ const a=new Date(s); a.setHours(+ms[1],+ms[2],0,0); if(a<s) a.setDate(a.getDate()+1); const b=new Date(a); b.setHours(+ms[3],+ms[4],0,0); if(b<=a) b.setDate(b.getDate()+1);
+      if(a>=s&&b<=e) d.slaap={start:a.toISOString(),eind:b.toISOString(),oproepen:[],oproepMin:op?+op[1]:0,rustMinder50:/slecht|<\s*50/i.test(l)}; }
+    uit.push(d); });
+  return {uit,fout};
+}
+$("#imp-knop").addEventListener("click",()=>{
+  if(!$("#imp-tekst").value.trim()){ $("#imp-status").textContent="Plak eerst je diensten in het vak."; return; }
+  const {uit,fout}=leesImport($("#imp-tekst").value); let nieuw=0, dubbel=0;
+  uit.forEach(d=>{ if(state.diensten.some(x=>!x.demo&&x.start===d.start&&x.eind===d.eind)) dubbel++; else { state.diensten.push(d); nieuw++; } });
+  bewaar(); if(uit.length) $("#klok-maand").value=maandKey(new Date(uit[0].start)); renderKlokView();
+  $("#imp-status").textContent=`${nieuw} dienst(en) toegevoegd${dubbel?`, ${dubbel} stonden er al in`:""}${fout.length?`. ${fout.length} regel(s) niet begrepen: ${fout.slice(0,2).join(" / ")}`:""}.`;
+  if(nieuw){ $("#imp-tekst").value=""; toast(nieuw+" dienst(en) geïmporteerd"); }
+});
 $("#h-slaap").addEventListener("change",e=>{ $("#h-slaap-velden").hidden=!e.target.checked; });
 $("#h-opslaan").addEventListener("click",()=>{
   const dat=$("#h-datum").value, van=$("#h-van").value, tot=$("#h-tot").value;
@@ -886,7 +916,7 @@ $("#d-wis").addEventListener("click",e=>{ if(Date.now()-wisKlik<3000){ state={in
 // ---------- start ----------
 renderBanners();
 toonTab(state.ui.tab||"klok");
-window.__lsc = {rekenDienst, analyse, controleer, leesStrook, get state(){return state;}};
+window.__lsc = {leesImport, rekenDienst, analyse, controleer, leesStrook, get state(){return state;}};
 })();
 </script>
 
