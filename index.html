@@ -178,6 +178,7 @@ details summary{cursor:pointer;font-weight:600}
         <label class="f">Pauze (minuten)<input type="number" id="h-pauze" min="0" step="5" value="0"></label>
         <label class="f">Notitie<input type="text" id="h-notitie" placeholder="bijv. invalbeurt"></label>
       </div>
+      <label class="row small"><input type="checkbox" id="h-afspraak"> Geen dienst maar een andere werkafspraak (overleg, gesprek, stagebegeleiding)</label>
       <label class="row small"><input type="checkbox" id="h-slaap"> Er zat een slaapdienst in deze dienst</label>
       <div class="grid2" id="h-slaap-velden" hidden>
         <label class="f">Slaapdienst van<input type="time" id="h-slaap-van" value="23:00"></label>
@@ -194,15 +195,15 @@ details summary{cursor:pointer;font-weight:600}
 
     <details class="panel" id="import">
       <summary>Diensten importeren uit je agenda</summary>
-      <p class="small muted"><b>Stap 1.</b> Exporteer je Google Agenda (op de computer: Instellingen → Importeren en exporteren → Exporteren). Pak het zip-bestand uit en kies hieronder het .ics-bestand. Ik pak alle afspraken met "dienst" in de naam. Een slaapdienst (17 uur, of "slaap" of "AS" in de naam) krijgt slaap van 23:00 tot 07:00.</p>
+      <p class="small muted"><b>Stap 1.</b> Exporteer je Google Agenda (op de computer: Instellingen → Importeren en exporteren → Exporteren). Pak het zip-bestand uit en kies hieronder het .ics-bestand. Ik pak alle afspraken met "dienst" in de naam, en werkafspraken zoals overleg, gesprekken (bijv. jaargesprek) en stagebegeleiding. Die tel ik apart van je diensten. Ik trek geen pauze af. Een slaapdienst (17 uur, of "slaap" of "AS" in de naam) krijgt slaap van 23:00 tot 07:00.</p>
       <div class="grid2">
         <label class="f">Van maand<input type="month" id="ics-van"></label>
         <label class="f">Tot en met maand<input type="month" id="ics-tot"></label>
         <label class="f">Agendabestand (.ics)<input type="file" id="ics-file" accept=".ics,text/calendar"></label>
       </div>
-      <label class="row small"><input type="checkbox" id="ics-alles"> Ook andere werkafspraken meetellen (overleg, gesprekken, vergaderingen). Afspraken die tijdens een dienst vallen, tel ik niet dubbel. "School" en hele-dag-afspraken laat ik weg.</label>
+      <label class="row small"><input type="checkbox" id="ics-alles"> Ook alle andere afspraken meetellen, niet alleen overleg, gesprekken en stagebegeleiding. Afspraken die tijdens een dienst vallen, tel ik niet dubbel. "School" en hele-dag-afspraken laat ik weg.</label>
       <p class="small muted" id="ics-status"></p>
-      <p class="small muted"><b>Stap 2.</b> Kijk de lijst na. Klopt een tijd niet, of was het geen dienst? Pas de regel aan of haal hem weg. Pauze toevoegen kan met bijvoorbeeld "pauze 30". Eén dienst per regel, bijvoorbeeld:<br><span class="num">2026-10-03 16:00-09:00 slaap 23:00-07:00 pauze 30</span><br>Diensten die er al in staan, sla ik over.</p>
+      <p class="small muted"><b>Stap 2.</b> Kijk de lijst na. Klopt een tijd niet, of was het geen dienst? Pas de regel aan of haal hem weg. Pauze toevoegen kan met bijvoorbeeld "pauze 30". Het woord "afspraak" betekent: andere werkafspraak, geen dienst. Loopt een slaapdienst door naar de volgende maand? Dan tel ik elk uur in de maand waarin het valt. Eén dienst per regel, bijvoorbeeld:<br><span class="num">2026-10-03 16:00-09:00 slaap 23:00-07:00 pauze 30</span><br><span class="num">2026-10-07 10:00-11:30 afspraak # teamoverleg</span><br>Diensten die er al in staan, sla ik over.</p>
       <textarea id="imp-tekst" placeholder="2026-10-03 16:00-09:00 slaap 23:00-07:00&#10;2026-10-05 07:00-15:00 pauze 30"></textarea>
       <div class="row"><button class="btn primary" id="imp-knop">Diensten importeren</button><span class="small muted" id="imp-status"></span></div>
     </details>
@@ -435,7 +436,7 @@ function rekenDienst(d){
 }
 function analyse(){
   const res={};
-  state.diensten.forEach(d=>{ const r=rekenDienst(d); for(const mk in r.perMaand){ const A=res[mk]||(res[mk]={min:0,perPct:{},perBand:{},n:0,slaapMin:0,slaapGeld:0,slaapN:0,slaapVol:0}); const M=r.perMaand[mk]; A.min+=M.min; A.n++; A.slaapMin+=M.slaapMin; A.slaapGeld+=M.slaapGeld; A.slaapN+=M.slaapN; if(r.rustMinder50) A.slaapVol+=M.slaapMin; for(const p in M.perPct) A.perPct[p]=(A.perPct[p]||0)+M.perPct[p]; for(const b in M.perBand) A.perBand[b]=(A.perBand[b]||0)+M.perBand[b]; } });
+  state.diensten.forEach(d=>{ const r=rekenDienst(d); for(const mk in r.perMaand){ const A=res[mk]||(res[mk]={min:0,perPct:{},perBand:{},n:0,afsprMin:0,afsprN:0,slaapMin:0,slaapGeld:0,slaapN:0,slaapVol:0}); const M=r.perMaand[mk]; A.min+=M.min; if(d.soort==="afspraak"){ A.afsprMin+=M.min; A.afsprN++; } else A.n++; A.slaapMin+=M.slaapMin; A.slaapGeld+=M.slaapGeld; A.slaapN+=M.slaapN; if(r.rustMinder50) A.slaapVol+=M.slaapMin; for(const p in M.perPct) A.perPct[p]=(A.perPct[p]||0)+M.perPct[p]; for(const b in M.perBand) A.perBand[b]=(A.perBand[b]||0)+M.perBand[b]; } });
   return res;
 }
 // CAO art. 1:1 sub e: uurloon = salaris bij volledig dienstverband x 12 / 1878 (volledig = 36 uur per week)
@@ -513,14 +514,14 @@ function controleer(st){
   // 4. gewerkte uren tegen contract
   const Am = A[st.maand], gewerkt = Am?Am.min/60:0, contractMaand = cu? cu*52/12 : null;
   if(Am && contractMaand){
-    const nDiensten=state.diensten.filter(d=>maandKey(new Date(d.start))===st.maand).length;
+    const nDiensten=Am.n, nAfspr=Am.afsprN||0, afsprU=(Am.afsprMin||0)/60, dienstU=gewerkt-afsprU;
     const ulB=contractUurloon(sal,cu), slaapTijd=(inst.slaapVergoeding==="tijd"&&ulB&&Am.slaapMin)?(Am.slaapGeld-(Am.slaapVol? Am.slaapGeld*Am.slaapVol/Am.slaapMin:0))/ulB + Am.slaapVol/60:0;
     const totaal=gewerkt+slaapTijd, d=totaal-contractMaand, bezig=st.maand>=maandKey(new Date());
-    const deel = `In de prikklok staan ${nDiensten} dienst${nDiensten===1?"":"en"} van ${maandNaam(st.maand)}: ${getal(gewerkt)} uur gewerkt${slaapTijd?` + ${getal(slaapTijd)} uur slaapdienst in tijd = ${getal(totaal)} uur`:""}. Bij je contract hoort gemiddeld ${getal(contractMaand)} uur per maand.`;
+    const deel = `In de prikklok staan voor ${maandNaam(st.maand)} ${nDiensten} dienst${nDiensten===1?"":"en"} (${getal(dienstU)} uur)${nAfspr?` en ${nAfspr} andere werkafspra${nAfspr===1?"ak":"ken"} (${getal(afsprU)} uur)`:""}${slaapTijd?`, plus ${getal(slaapTijd)} uur slaapdienst in tijd`:""}. Samen ${getal(totaal)} uur. Bij je contract van ${getal(cu,1)} uur per week hoort gemiddeld ${getal(contractMaand)} uur per maand.`;
     const kort = bezig ? deel+" Deze maand is nog niet voorbij, dus dit telt nog op."
       : Math.abs(d)<=2 ? deel+" Dat past bij je contract."
       : deel+` Verschil: ${d>=0?"+":""}${getal(d)} uur. Staan al je diensten van ${maandNaam(st.maand)} in de prikklok? Zo niet, dan zegt dit verschil nog niets.`;
-    checks.push({id:"uren",titel:"Gewerkte uren tegenover je contract",status:"info",kort,gewerkt:totaal,contractMaand,verschil:d,nDiensten,bezig});
+    checks.push({id:"uren",titel:"Gewerkte uren tegenover je contract",status:"info",kort,gewerkt:totaal,dienstU,afsprU,nAfspr,slaapTijd,cu,contractMaand,verschil:d,nDiensten,bezig});
   }
   // 4b. maandelijkse reserveringen (art. 4:10 en 4:6)
   if(st.vtRes!=null && st.salaris){ const v=r2(st.salaris*0.08), d=r2(st.vtRes-v); checks.push({id:"vtres",titel:"Reservering vakantietoeslag (8%)",status:Math.abs(d)<=0.05?"ok":d<0?"bad":"warn",kort:Math.abs(d)<=0.05?`Klopt: 8% van ${euro(st.salaris)} = ${euro(v)}.`:`Verwacht ${euro(v)} (8% van ${euro(st.salaris)}), op je loonstrook ${euro(st.vtRes)}.`,verwacht:v,strook:st.vtRes,sal:st.salaris,pct:8}); }
@@ -619,18 +620,27 @@ function renderKlokView(){
   renderKlok();
   const mi=$("#klok-maand"); if(!mi.value) mi.value = state.diensten.length ? maandKey(new Date(state.diensten.slice().sort((a,b)=>b.start.localeCompare(a.start))[0].start)) : maandKey(new Date());
   const mk=mi.value, A=analyse()[mk];
-  const lijst=state.diensten.filter(d=>maandKey(new Date(d.start))===mk).sort((a,b)=>a.start.localeCompare(b.start));
+  // ook diensten die over de maandgrens lopen (bijv. slaapdienst van 30 nov tot 1 dec): hun uren tellen per maand mee
+  const mBegin=new Date(+mk.slice(0,4),+mk.slice(5)-1,1), mEind=new Date(+mk.slice(0,4),+mk.slice(5),1);
+  const lijst=state.diensten.filter(d=>new Date(d.start)<mEind&&new Date(d.eind)>mBegin).sort((a,b)=>a.start.localeCompare(b.start));
   const ul=contractUurloon(state.inst.salaris,state.inst.contracturen), ulOrt = ul;
   const v = A&&ulOrt ? verwachteOrt(A,ulOrt) : null;
   const ortUren = A ? Object.keys(A.perPct).filter(p=>+p>0).reduce((s,p)=>s+A.perPct[p],0) : 0;
-  $("#maand-stats").innerHTML = `<div class="stat"><b>${A?getal(A.min/60):"0,00"}</b><span>uren gewerkt</span></div>
+  const cuI=state.inst.contracturen, cMaand=cuI?cuI*52/12:null, ulT=contractUurloon(state.inst.salaris,cuI);
+  const slaapT=(A&&state.inst.slaapVergoeding==="tijd"&&ulT&&A.slaapMin)?(A.slaapGeld-(A.slaapVol?A.slaapGeld*A.slaapVol/A.slaapMin:0))/ulT+A.slaapVol/60:0;
+  const totU=A?A.min/60+slaapT:0, afsprU=A?(A.afsprMin||0)/60:0;
+  $("#maand-stats").innerHTML = `<div class="stat"><b>${getal(totU-afsprU-slaapT)}</b><span>uren diensten</span></div>
+    <div class="stat"><b>${getal(afsprU)}</b><span>uren andere werkafspraken</span></div>
+    ${slaapT?`<div class="stat"><b>${getal(slaapT)}</b><span>uren slaapdienst in tijd</span></div>`:""}
+    <div class="stat"><b>${getal(totU)}</b><span>totaal${cMaand?` · contract ${getal(cMaand)} (${getal(cuI,1)} u/week)`:""}</span></div>
+    <div class="stat"><b>${cMaand?(totU-cMaand>=0?"+":"")+getal(totU-cMaand):"–"}</b><span>verschil met contract</span></div>
     <div class="stat"><b>${getal(ortUren/60)}</b><span>uren met ORT</span></div>
     <div class="stat"><b>${v?euro(v.totaal):"–"}</b><span>verwachte ORT${state.inst.ortLater?" (op strook van "+maandNaam(maandKey(new Date(+mk.slice(0,4),+mk.slice(5)-0,1)))+")":""}</span></div>
-    <div class="stat"><b>${lijst.length}</b><span>diensten</span></div>`;
+    <div class="stat"><b>${lijst.filter(d=>d.soort!=="afspraak").length}</b><span>diensten</span></div>`;
   $("#dienst-lijst").innerHTML = lijst.length ? lijst.map(d=>{ const r=rekenDienst(d), s=new Date(d.start), e=new Date(d.eind), pp={};
       r.segmenten.forEach(x=>pp[x.pct]=(pp[x.pct]||0)+x.n);
       const tot=r.segmenten.reduce((a,x)=>a+x.n,0)||1;
-      return `<div class="dienst"><div class="wat"><b>${DAGEN[s.getDay()]} ${s.getDate()} ${MAANDEN[s.getMonth()].slice(0,3)}</b> <span class="num">${tijd(s)}–${tijd(e)}</span> <span class="muted small">· ${getal(r.netto/60)} u · pauze ${d.pauzeMin||0} min${r.feest?" · "+esc(r.feest):""}${d.notitie?" · "+esc(d.notitie):""}${d.demo?" · voorbeeld":""}</span>
+      return `<div class="dienst"><div class="wat"><b>${DAGEN[s.getDay()]} ${s.getDate()} ${MAANDEN[s.getMonth()].slice(0,3)}</b> <span class="num">${tijd(s)}–${tijd(e)}</span> <span class="muted small">· ${getal(r.netto/60)} u · pauze ${d.pauzeMin||0} min${d.soort==="afspraak"?" · werkafspraak":""}${maandKey(s)!==mk||maandKey(new Date(e.getTime()-1))!==mk?" · loopt over de maandgrens, uren per maand verdeeld":""}${r.feest?" · "+esc(r.feest):""}${d.notitie?" · "+esc(d.notitie):""}${d.demo?" · voorbeeld":""}</span>
         <div class="chips" style="margin-top:4px">${(r.slaapMin?`<span class="chip"><span class="sw ps"></span>${getal(r.slaapMin/60,1)} u slaap</span>`:"")+(Object.keys(pp).filter(p=>p!=="slaap"&&+p>0).map(p=>`<span class="chip"><span class="sw ${kleur(+p)}"></span>${getal(pp[p]/60,1)} u · ${p}%</span>`).join("")||'<span class="chip">geen ORT</span>')}</div></div>
         <div class="acties"><button class="btn ghost" data-edit="${d.id}">Wijzig</button><button class="btn ghost danger" data-del="${d.id}">Verwijder</button></div>
         <div class="balk" title="Verloop van de dienst: kleur = ORT-percentage">${r.segmenten.map(x=>`<i class="${kleur(x.pct)}" style="width:${x.n/tot*100}%"></i>`).join("")}</div></div>`; }).join("")
@@ -641,15 +651,16 @@ let bewerkId=null, delKlik={id:null,t:0};
 $("#dienst-lijst").addEventListener("click",e=>{
   const ed=e.target.closest("[data-edit]"), del=e.target.closest("[data-del]");
   if(ed){ const d=state.diensten.find(x=>x.id===ed.dataset.edit); const s=new Date(d.start), en=new Date(d.eind); bewerkId=d.id;
-    $("#h-datum").value=dagKey(s); $("#h-van").value=tijd(s); $("#h-tot").value=tijd(en); $("#h-pauze").value=d.pauzeMin||0; $("#h-notitie").value=d.notitie||"";
+    $("#h-datum").value=dagKey(s); $("#h-van").value=tijd(s); $("#h-tot").value=tijd(en); $("#h-pauze").value=d.pauzeMin||0; $("#h-notitie").value=d.notitie||""; $("#h-afspraak").checked=d.soort==="afspraak";
     $("#h-slaap").checked=!!d.slaap; $("#h-slaap-velden").hidden=!d.slaap;
     if(d.slaap){ $("#h-slaap-van").value=tijd(new Date(d.slaap.start)); $("#h-slaap-tot").value=tijd(new Date(d.slaap.eind)); $("#h-oproep").value=d.slaap.oproepMin||0; $("#h-rust50").checked=!!d.slaap.rustMinder50; }
     $("#handmatig").open=true; $("#handmatig-titel").textContent="Dienst wijzigen"; $("#h-annuleer").hidden=false; $("#handmatig").scrollIntoView({behavior:"smooth"}); }
   if(del){ const id=del.dataset.del; if(delKlik.id===id && Date.now()-delKlik.t<3000){ state.diensten=state.diensten.filter(x=>x.id!==id); bewaar(); renderKlokView(); toast("Dienst verwijderd"); } else { delKlik={id,t:Date.now()}; del.textContent="Zeker?"; } }
 });
-function resetHandmatig(){ bewerkId=null; $("#handmatig-titel").textContent="Dienst handmatig toevoegen (vergeten te prikken?)"; $("#h-annuleer").hidden=true; ["#h-van","#h-tot","#h-notitie"].forEach(s=>$(s).value=""); $("#h-pauze").value=0; $("#h-slaap").checked=false; $("#h-slaap-velden").hidden=true; $("#h-oproep").value=0; $("#h-rust50").checked=false; }
+function resetHandmatig(){ bewerkId=null; $("#handmatig-titel").textContent="Dienst handmatig toevoegen (vergeten te prikken?)"; $("#h-annuleer").hidden=true; ["#h-van","#h-tot","#h-notitie"].forEach(s=>$(s).value=""); $("#h-pauze").value=0; $("#h-afspraak").checked=false; $("#h-slaap").checked=false; $("#h-slaap-velden").hidden=true; $("#h-oproep").value=0; $("#h-rust50").checked=false; }
 $("#h-annuleer").addEventListener("click",resetHandmatig);
-// Import: "JJJJ-MM-DD HH:MM-HH:MM [slaap HH:MM-HH:MM] [pauze N] [oproep N]"
+// Import: "JJJJ-MM-DD HH:MM-HH:MM [slaap HH:MM-HH:MM] [pauze N] [oproep N] [afspraak] [# notitie]"
+// "afspraak" = geen dienst maar een andere werkafspraak (overleg, gesprek, stagebegeleiding); telt apart.
 function leesImport(txt){
   const uit=[], fout=[], T="(\\d{1,2})[:.](\\d{2})";
   const re=new RegExp("(\\d{4})-(\\d{1,2})-(\\d{1,2})\\s+"+T+"\\s*[-–]\\s*"+T,"");
@@ -657,8 +668,9 @@ function leesImport(txt){
   txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).forEach(l=>{
     const m=l.match(re); if(!m){ fout.push(l); return; }
     const s=new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5]), e=new Date(+m[1],+m[2]-1,+m[3],+m[6],+m[7]); if(e<=s) e.setDate(e.getDate()+1);
-    const pz=l.match(/pauze\s+(\d+)/i), op=l.match(/oproep\s+(\d+)/i), ms=l.match(reS);
+    const kop=l.split("#")[0], pz=kop.match(/pauze\s+(\d+)/i), op=kop.match(/oproep\s+(\d+)/i), ms=kop.match(reS);
     const d={id:uid(),start:s.toISOString(),eind:e.toISOString(),pauzeMin:pz?+pz[1]:0,notitie:(l.split("#")[1]||"import").trim(),slaap:null};
+    if(/\bafspraak\b/i.test(kop)) d.soort="afspraak";
     if(ms){ const a=new Date(s); a.setHours(+ms[1],+ms[2],0,0); if(a<s) a.setDate(a.getDate()+1); const b=new Date(a); b.setHours(+ms[3],+ms[4],0,0); if(b<=a) b.setDate(b.getDate()+1);
       if(a>=s&&b<=e) d.slaap={start:a.toISOString(),eind:b.toISOString(),oproepen:[],oproepMin:op?+op[1]:0,rustMinder50:/slecht|<\s*50/i.test(l)}; }
     uit.push(d); });
@@ -667,13 +679,15 @@ function leesImport(txt){
 // .ics inlezen met ical.js (herhalende afspraken + uitzonderingen)
 let icalKlaar=null;
 function laadIcal(){ if(icalKlaar) return icalKlaar; icalKlaar=new Promise((ok,nok)=>{ const sc=document.createElement("script"); sc.src="https://cdnjs.cloudflare.com/ajax/libs/ical.js/1.5.0/ical.min.js"; sc.onload=()=>ok(window.ICAL); sc.onerror=()=>{ icalKlaar=null; nok(new Error("agendalezer laden mislukt")); }; document.head.appendChild(sc); }); return icalKlaar; }
+// Afspraken die altijd als werk tellen, ook zonder het vinkje "alles"
+const WERKAFSPRAAK=/overleg|gesprek|stage|vergader|\bMDO\b|intervisie|teamdag|werkoverleg|scholing/i;
 function icsNaarRegels(ICAL, tekst, van, tot, alles){
   const comp=new ICAL.Component(ICAL.parse(tekst));
   comp.getAllSubcomponents("vtimezone").forEach(tz=>{ try{ ICAL.TimezoneService.register(tz); }catch(e){} });
   const perUid={};
   comp.getAllSubcomponents("vevent").forEach(v=>{ const uid=v.getFirstPropertyValue("uid")||uid(); (perUid[uid]=perUid[uid]||{master:null,ex:[]}); if(v.hasProperty("recurrence-id")) perUid[uid].ex.push(v); else perUid[uid].master=v; });
   const res=[], vanD=new Date(+van.slice(0,4),+van.slice(5)-1,1), totD=new Date(+tot.slice(0,4),+tot.slice(5),1);
-  const voegToe=(ev,s,e)=>{ const t=(ev.summary||"").trim(), dienst=/dienst/i.test(t); if(!dienst && (!alles || /school|vakantie|vrij\b|verjaardag/i.test(t))) return; if((ev.component.getFirstPropertyValue("status")||"").toUpperCase()==="CANCELLED") return;
+  const voegToe=(ev,s,e)=>{ const t=(ev.summary||"").trim(), dienst=/dienst/i.test(t), werk=WERKAFSPRAAK.test(t); if(!dienst && /school|vakantie|vrij\b|verjaardag/i.test(t)) return; if(!dienst && !werk && !alles) return; if((ev.component.getFirstPropertyValue("status")||"").toUpperCase()==="CANCELLED") return;
     if(s<vanD||s>=totD||e<=s) return; res.push({s,e,t,dienst}); };
   Object.values(perUid).forEach(g=>{
     if(!g.master){ g.ex.forEach(x=>{ const ev=new ICAL.Event(x); if(ev.startDate&&!ev.startDate.isDate) voegToe(ev,ev.startDate.toJSDate(),ev.endDate.toJSDate()); }); return; }
@@ -688,14 +702,14 @@ function icsNaarRegels(ICAL, tekst, van, tot, alles){
   const diensten=res.filter(r=>r.dienst), overig=[];
   res.filter(r=>!r.dienst).forEach(r=>{ if(diensten.some(d=>r.s<d.e&&r.e>d.s)) return; const l=overig[overig.length-1];
     if(l&&r.s<=l.e){ if(r.e>l.e) l.e=r.e; l.t+=" + "+r.t; } else overig.push(Object.assign({},r)); });
-  return diensten.concat(overig).sort((a,b)=>a.s-b.s).map(r=>{ const uren=(r.e-r.s)/3600000, slaap=(/slaap|\bAS\b|AS-dienst/i.test(r.t)&&uren>=12)||(uren>=14&&r.e.getDate()!==r.s.getDate());
-    return `${dagKey(r.s)} ${tijd(r.s)}-${tijd(r.e)}${slaap?" slaap 23:00-07:00":""}   # ${r.t.replace(/#/g,"")}`; });
+  return diensten.concat(overig).sort((a,b)=>a.s-b.s).map(r=>{ const uren=(r.e-r.s)/3600000, slaap=r.dienst&&((/slaap|\bAS\b|AS-dienst/i.test(r.t)&&uren>=12)||(uren>=14&&r.e.getDate()!==r.s.getDate()));
+    return `${dagKey(r.s)} ${tijd(r.s)}-${tijd(r.e)}${slaap?" slaap 23:00-07:00":""}${r.dienst?"":" afspraak"}   # ${r.t.replace(/#/g,"")}`; });
 }
 (function(){ const nu=new Date(), vm=maandKey(new Date(nu.getFullYear(),nu.getMonth()-1,1)); $("#ics-van").value=vm; $("#ics-tot").value=maandKey(nu); })();
 $("#ics-file").addEventListener("change",async e=>{
   const f=e.target.files[0]; if(!f) return; const st=$("#ics-status"); st.textContent="Bezig met lezen…";
   try{ const ICAL=await laadIcal(); const regels=icsNaarRegels(ICAL, await f.text(), $("#ics-van").value||maandKey(new Date()), $("#ics-tot").value||maandKey(new Date()), $("#ics-alles").checked);
-    $("#imp-tekst").value=regels.join("\n"); st.textContent=regels.length?`${regels.length} afspraak/afspraken gevonden. Kijk de lijst na en druk op Diensten importeren.`:"Geen afspraken met 'dienst' in de naam gevonden in deze maanden.";
+    $("#imp-tekst").value=regels.join("\n"); st.textContent=regels.length?`${regels.length} afspraak/afspraken gevonden. Kijk de lijst na en druk op Diensten importeren.`:"Geen diensten of werkafspraken gevonden in deze maanden.";
   }catch(err){ st.textContent="Lezen lukte niet ("+err.message+")."; }
   e.target.value="";
 });
@@ -712,7 +726,7 @@ $("#h-opslaan").addEventListener("click",()=>{
   const dat=$("#h-datum").value, van=$("#h-van").value, tot=$("#h-tot").value;
   if(!dat||!van||!tot){ toast("Vul datum, begintijd en eindtijd in"); return; }
   const s=new Date(dat+"T"+van), e=new Date(dat+"T"+tot); if(e<=s) e.setDate(e.getDate()+1);
-  const obj={start:s.toISOString(),eind:e.toISOString(),pauzeMin:Math.max(0,+$("#h-pauze").value||0),notitie:$("#h-notitie").value.trim(),slaap:null};
+  const obj={start:s.toISOString(),eind:e.toISOString(),pauzeMin:Math.max(0,+$("#h-pauze").value||0),notitie:$("#h-notitie").value.trim(),slaap:null,soort:$("#h-afspraak").checked?"afspraak":undefined};
   if($("#h-slaap").checked){
     const sv=$("#h-slaap-van").value||"23:00", st=$("#h-slaap-tot").value||"07:00";
     const ss=new Date(dat+"T"+sv); if(ss<s) ss.setDate(ss.getDate()+1); const se=new Date(dagKey(ss)+"T"+st); if(se<=ss) se.setDate(se.getDate()+1);
@@ -898,7 +912,7 @@ function verhaalAnder(x){
     t+=`<p>${esc(x.kort)}</p>`; return t; }
   if(x.id==="salaris") return `<h3>Je salaris</h3><p>In de CAO staat een tabel met salarissen. Jouw functie hoort bij een <b>schaal</b>, en elk jaar ga je meestal een <b>trede</b> omhoog. Het bedrag in de tabel is voor 36 uur per week. Werk je minder, dan krijg je een deel daarvan.</p>
     <div class="som">${esc(`CAO-salaris 36 uur   ${euro(state.inst.caoFulltime)}\n× ${getal(x.cu,1)} / 36\n= jouw salaris       ${euro(x.verwacht)}\nOp je loonstrook    ${euro(x.strook)}`)}</div><p>${esc(x.kort)}</p>`;
-  if(x.id==="uren") return `<h3>Je gewerkte uren</h3><p>Een maand heeft gemiddeld 52 ÷ 12 = 4,33 weken. Met jouw contract hoort daar gemiddeld <b>${getal(x.contractMaand)} uur</b> per maand bij. Op je loonstrook heet dat "verloonde uren". In de prikklok staan <b>${getal(x.gewerkt)} uur</b> uit ${x.nDiensten} dienst(en).</p><p>${x.bezig?"De maand is nog niet voorbij. Het getal groeit nog met elke dienst die je inprikt.":x.verschil>0.5?"Je werkte meer dan je contract. Kijk of die uren worden uitbetaald of op je urensaldo (plusuren) komen. Dat hoort op je loonstrook of in je roosterprogramma te staan.":x.verschil<-0.5?"Je werkte minder dan je contract. Dat kan prima, bijvoorbeeld door vakantie of verlof. Let op dat je niet ongemerkt minuren opbouwt.":"Dat past precies bij je contract."}</p>`;
+  if(x.id==="uren") return `<h3>Je gewerkte uren</h3><p>Een maand heeft gemiddeld 52 ÷ 12 = 4,33 weken. Met jouw contract hoort daar gemiddeld <b>${getal(x.contractMaand)} uur</b> per maand bij. Op je loonstrook heet dat "verloonde uren". In de prikklok staan <b>${getal(x.gewerkt)} uur</b>: ${getal(x.dienstU??x.gewerkt)} uur uit ${x.nDiensten} dienst(en)${x.nAfspr?`, ${getal(x.afsprU)} uur uit ${x.nAfspr} andere werkafspraak/-afspraken (overleg, gesprekken, stagebegeleiding)`:""}${x.slaapTijd?` en ${getal(x.slaapTijd)} uur slaapdienst omgerekend naar tijd`:""}. Een dienst die over de maandgrens loopt, telt per uur mee in de maand waarin dat uur valt.</p><p>${x.bezig?"De maand is nog niet voorbij. Het getal groeit nog met elke dienst die je inprikt.":x.verschil>0.5?"Je werkte meer dan je contract. Kijk of die uren worden uitbetaald of op je urensaldo (plusuren) komen. Dat hoort op je loonstrook of in je roosterprogramma te staan.":x.verschil<-0.5?"Je werkte minder dan je contract. Dat kan prima, bijvoorbeeld door vakantie of verlof. Let op dat je niet ongemerkt minuren opbouwt.":"Dat past precies bij je contract."}</p>`;
   if(x.id==="vtres"||x.id==="ejures"){ const vt=x.id==="vtres";
     return `<h3>${vt?"Spaarpotje vakantiegeld":"Spaarpotje eindejaarsuitkering"}</h3><p>Elke maand zet je werkgever een stukje van je salaris opzij. ${vt?"In mei krijg je dat potje uitbetaald als vakantiegeld.":"In december krijg je dat potje uitbetaald: de eindejaarsuitkering, ook wel 13e maand."} De CAO zegt: ${vt?"<b>8%</b>":"<b>8,33%</b>"} van je salaris (zonder ORT).</p>
     <div class="som">${esc(`${euro(x.sal)} × ${vt?"8%":"8,33%"} = ${euro(x.verwacht)}\nOp je loonstrook:  ${euro(x.strook)}`)}</div>
